@@ -7,6 +7,9 @@
   let KS = null;   // estado da lição atual
 
   /* ---------- utilidades ---------- */
+  const COR = new Set(['🔴', '🔵', '🟡', '🟢', '🩶', '🟣', '⚫', '⚪', '🟤', '🩷']);
+  // modo daltônico: as figuras de cor ganham o nome da cor no idioma da criança
+  const fig = o => o.e + (document.documentElement.hasAttribute('data-dalt') && COR.has(o.e) ? `<small class="kd-cor nt">${esc(limpa(o[base()]))}</small>` : '');
   const alvo = () => KID.cur;
   const base = () => LINGUA;
   const limpa = t => String(t || '').replace(/_/g, '');
@@ -68,14 +71,15 @@
     const poolP = todos.filter(x => !x.f), poolF = todos.filter(x => x.f);
     if (L.tp === 'nova') its.forEach(it => Q.push({ tp: 'apr', it }));   // apresenta cada item primeiro
     pal.forEach(it => {
-      Q.push({ tp: 'ouvir', it, op: opcoesDe(it, poolP, 4, x => x.e) });
+      if (typeof acessOn === 'function' && acessOn('surdo')) Q.push({ tp: 'sentido', it, op: opcoesDe(it, poolP, 3, x => limpa(x[base()])) });
+      else Q.push({ tp: 'ouvir', it, op: opcoesDe(it, poolP, 4, x => x.e) });
       Q.push({ tp: 'figura', it, op: opcoesDe(it, poolP, 3, x => limpa(x[alvo()])) });
     });
     shuffle(pal.slice()).slice(0, L.tp === 'nova' ? 2 : 3).forEach(it => Q.push({ tp: 'sentido', it, op: opcoesDe(it, poolP, 3, x => limpa(x[base()])) }));
     shuffle(pal.filter(it => { const c = [...limpa(it[alvo()]).replace(/\s/g, '')]; return c.length >= 2 && c.length <= 9; })).slice(0, 2).forEach(it => Q.push({ tp: 'monte', it }));
     if (pal.length >= 4) Q.push({ tp: 'pares', its: shuffle(pal.slice()).slice(0, 4) });
     fr.forEach(it => {
-      Q.push({ tp: 'ouvirF', it, op: opcoesDe(it, poolF, 3, x => limpa(x[alvo()])) });
+      if (!(typeof acessOn === 'function' && acessOn('surdo'))) Q.push({ tp: 'ouvirF', it, op: opcoesDe(it, poolF, 3, x => limpa(x[alvo()])) });
       Q.push({ tp: 'sentido', it, op: opcoesDe(it, poolF, 3, x => limpa(x[base()])) });
       Q.push({ tp: 'frase', it });
     });
@@ -98,8 +102,8 @@
       h += `<div class="kd-q"><p class="kd-instr">${q.it.f ? 'Nova frase' : 'Palavra nova'}! <span>Ouça e repita.</span></p><div class="kd-cartao" onclick="kidsOuve()"><div class="kd-emo">${q.it.e}</div>${txtAlvo(q.it, 1)}<div class="kd-sig">${esc(limpa(q.it[base()]))}</div><div class="kd-ouv">🔊</div></div><div class="kd-bts"><button class="btn claro" onclick="kidsOuve(1)">🐢 Devagar</button><button class="btn" onclick="kidsProx()">Próximo ▶</button></div></div>`;
       c.innerHTML = h; setTimeout(() => ouvir(q.it), 250); return;
     }
-    if (q.tp === 'ouvir') h += `<div class="kd-q"><p class="kd-instr">Ouça e toque na figura certa.</p><button class="kd-som" onclick="kidsOuve()">🔊</button><div class="kd-ops fig">${q.op.map((o, j) => `<button class="kd-op fig" onclick="kidsResp(${j})"><span>${o.e}</span></button>`).join('')}</div></div>`;
-    else if (q.tp === 'figura') h += `<div class="kd-q"><p class="kd-instr">Qual é o nome disto?</p><div class="kd-emo g">${q.it.e}</div><div class="kd-ops">${q.op.map((o, j) => `<button class="kd-op" onclick="kidsResp(${j})">${txtAlvo(o)}</button>`).join('')}</div></div>`;
+    if (q.tp === 'ouvir') h += `<div class="kd-q"><p class="kd-instr">Ouça e toque na figura certa.</p><button class="kd-som" onclick="kidsOuve()">🔊</button><div class="kd-ops fig">${q.op.map((o, j) => `<button class="kd-op fig" onclick="kidsResp(${j})"><span>${fig(o)}</span></button>`).join('')}</div></div>`;
+    else if (q.tp === 'figura') h += `<div class="kd-q"><p class="kd-instr">Qual é o nome disto?</p><div class="kd-emo g">${fig(q.it)}</div><div class="kd-ops">${q.op.map((o, j) => `<button class="kd-op" onclick="kidsResp(${j})">${txtAlvo(o)}</button>`).join('')}</div></div>`;
     else if (q.tp === 'sentido') h += `<div class="kd-q"><p class="kd-instr">O que quer dizer?</p><div class="kd-cartao p" onclick="kidsOuve()">${txtAlvo(q.it, 1)}<div class="kd-ouv">🔊</div></div><div class="kd-ops">${q.op.map((o, j) => `<button class="kd-op" onclick="kidsResp(${j})"><span class="nt">${esc(limpa(o[base()]))}</span></button>`).join('')}</div></div>`;
     else if (q.tp === 'ouvirF') h += `<div class="kd-q"><p class="kd-instr">Ouça e escolha a frase certa.</p><button class="kd-som" onclick="kidsOuve()">🔊</button><button class="kd-som2" onclick="kidsOuve(1)">🐢</button><div class="kd-ops">${q.op.map((o, j) => `<button class="kd-op" onclick="kidsResp(${j})">${txtAlvo(o)}</button>`).join('')}</div></div>`;
     else if (q.tp === 'monte' || q.tp === 'frase') {
@@ -110,7 +114,7 @@
       h += `<div class="kd-q"><p class="kd-instr">${q.tp === 'frase' ? 'Monte a frase:' : 'Monte a palavra:'}</p><div class="kd-cartao p" onclick="kidsOuve()"><div class="kd-emo m">${q.it.e}</div><div class="kd-sig">${esc(limpa(q.it[base()]))}</div><div class="kd-ouv">🔊</div></div><div class="kd-montada" id="kd-mont"></div><div class="kd-pecas">${emb.map((x, j) => `<button class="kd-peca nt" id="kd-pc${j}" onclick="kidsPeca(${j})">${esc(x.t)}</button>`).join('')}</div><div class="kd-bts"><button class="btn claro" onclick="kidsApaga()">⌫ Apagar</button><button class="btn" id="kd-conf" onclick="kidsConfere()" disabled>Conferir</button></div></div>`;
     } else if (q.tp === 'pares') {
       q.esq = shuffle(q.its.slice()); q.dir = shuffle(q.its.slice()); q.sel = null; q.feitos = 0;
-      h += `<div class="kd-q"><p class="kd-instr">Ligue a figura com a palavra.</p><div class="kd-pares"><div>${q.esq.map((o, j) => `<button class="kd-par fig" id="kd-pe${j}" onclick="kidsPar('e',${j})">${o.e}</button>`).join('')}</div><div>${q.dir.map((o, j) => `<button class="kd-par" id="kd-pd${j}" onclick="kidsPar('d',${j})">${txtAlvo(o)}</button>`).join('')}</div></div></div>`;
+      h += `<div class="kd-q"><p class="kd-instr">Ligue a figura com a palavra.</p><div class="kd-pares"><div>${q.esq.map((o, j) => `<button class="kd-par fig" id="kd-pe${j}" onclick="kidsPar('e',${j})">${fig(o)}</button>`).join('')}</div><div>${q.dir.map((o, j) => `<button class="kd-par" id="kd-pd${j}" onclick="kidsPar('d',${j})">${txtAlvo(o)}</button>`).join('')}</div></div></div>`;
     }
     c.innerHTML = h;
     if (q.tp === 'ouvir' || q.tp === 'ouvirF') setTimeout(() => ouvir(q.it), 300);
@@ -121,7 +125,7 @@
     if (!ok) { KS.erros++; if (!q.repetida) { KS.Q.push(Object.assign({}, q, { repetida: 1 })); } }
     else KS.ok++;
     const c = $('#kd-corpo'), fb = document.createElement('div');
-    fb.className = 'kd-fb ' + (ok ? 'ok' : 'erro');
+    fb.className = 'kd-fb ' + (ok ? 'ok' : 'erro'); fb.setAttribute('role', 'status');
     fb.innerHTML = ok ? `<b>${shuffle(['Muito bem! 🎉', 'Isso aí! ⭐', 'Acertou! 🙌', 'Demais! 🚀'])[0]}</b>` : `<b>Quase! 💪</b><div>${extra || ''}</div>`;
     fb.innerHTML += `<button class="btn" onclick="kidsProx()">Continuar ▶</button>`;
     c.appendChild(fb); fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -160,7 +164,7 @@
     if (q.esq[e] === q.dir[d]) { be.classList.add('ok'); bd.classList.add('ok'); be.disabled = bd.disabled = true; if (++q.feitos === q.esq.length) { q.feito = 1; KS.ok++; feedbackPares(); } }
     else { q.errou = 1; be.classList.add('errado'); bd.classList.add('errado'); setTimeout(() => { be.classList.remove('errado'); bd.classList.remove('errado'); }, 600); }
   };
-  function feedbackPares() { const q = KS.Q[KS.i]; if (q.errou) KS.erros++; const fb = document.createElement('div'); fb.className = 'kd-fb ok'; fb.innerHTML = `<b>Muito bem! 🎉</b><button class="btn" onclick="kidsProx()">Continuar ▶</button>`; $('#kd-corpo').appendChild(fb); fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  function feedbackPares() { const q = KS.Q[KS.i]; if (q.errou) KS.erros++; const fb = document.createElement('div'); fb.className = 'kd-fb ok'; fb.setAttribute('role', 'status'); fb.innerHTML = `<b>Muito bem! 🎉</b><button class="btn" onclick="kidsProx()">Continuar ▶</button>`; $('#kd-corpo').appendChild(fb); fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 
   function fimLicao() {
     KID = kidAtual() || KID; const p = prog(), iL = KS.iL, est = KS.erros === 0 ? 3 : KS.erros <= 2 ? 2 : 1, h = hoje();
@@ -189,7 +193,7 @@
   window.kidsJogos = function () {
     if (JK && JK.tm) clearInterval(JK.tm); JK = null;
     const n = palavrasAte(prog().lic + 1).length, b = KID.jg || {};
-    $('#kd-corpo').innerHTML = `<div class="kd-topo"><button class="kd-sai" onclick="kidsHome()">← Voltar</button><span class="kd-quem">🎮 <b>Jogos</b></span><span></span></div><p class="ajuda">Os jogos usam as palavras que você já aprendeu (${n}).</p>${JOGOS_K.map(([k, ic, t, d]) => `<button class="kd-jogo" onclick="kidsJoga('${k}')"><span class="kd-j-ic">${ic}</span><span><b>${t}</b><small>${d}</small>${b[k] ? `<small class="kd-rec">🏅 <span>Recorde</span>: ${b[k]}</small>` : ''}</span></button>`).join('')}`;
+    $('#kd-corpo').innerHTML = `<div class="kd-topo"><button class="kd-sai" onclick="kidsHome()">← Voltar</button><span class="kd-quem">🎮 <b>Jogos</b></span><span></span></div><p class="ajuda">Os jogos usam as palavras que você já aprendeu (${n}).</p>${JOGOS_K.filter(([k]) => !(k === 'ouca' && acessOn('surdo'))).map(([k, ic, t, d]) => `<button class="kd-jogo" onclick="kidsJoga('${k}')"><span class="kd-j-ic">${ic}</span><span><b>${t}</b><small>${d}</small>${b[k] ? `<small class="kd-rec">🏅 <span>Recorde</span>: ${b[k]}</small>` : ''}</span></button>`).join('')}`;
     tela('tela-kids');
   };
   let JK = null;
@@ -204,7 +208,7 @@
       JK = { k, its, cs, ab: [], ok: 0, jog: 0, trava: 0 };
       $('#kd-corpo').innerHTML = `<div class="kd-topo"><button class="kd-sai" onclick="kidsJogos()">✕</button><span class="kd-quem">🧠 <b>Jogo da memória</b></span><span class="kd-est" id="kd-jog">0</span></div><div class="kd-mem">${cs.map((c, j) => `<button class="kd-carta" id="kd-c${j}" onclick="kidsCarta(${j})">?</button>`).join('')}</div>`;
     } else if (k === 'ouca') {
-      JK = { k, pool, pts: 0, fim: Date.now() + 60000, trava: 0 };
+      JK = { k, pool, pts: 0, fim: Date.now() + 60000 * (acessOn('tempo') ? 2 : 1), trava: 0 };
       $('#kd-corpo').innerHTML = `<div class="kd-topo"><button class="kd-sai" onclick="kidsJogos()">✕</button><span class="kd-quem">👂 <b>Ouça e toque</b></span><span class="kd-est">⏱️ <span id="kd-t" class="nt">60</span></span></div><div class="kd-q"><p class="kd-pts"><span>Pontos</span>: <b id="kd-p">0</b></p><button class="kd-som" onclick="ouvir(JK.it)">🔊</button><div class="kd-ops fig" id="kd-ops"></div></div>`;
       window.ouvir = ouvir; rodadaOuca(); JK.tm = setInterval(() => { const r = Math.max(0, Math.ceil((JK.fim - Date.now()) / 1000)); const t = $('#kd-t'); t && (t.textContent = r); if (!r) { clearInterval(JK.tm); fimJogo('ouca', JK.pts, 'Acabou o tempo!'); } }, 250);
     } else {
@@ -216,7 +220,7 @@
   window.kidsCarta = function (j) {
     const g = JK; if (!g || g.k !== 'mem' || g.trava) return;
     const c = g.cs[j], b = $('#kd-c' + j); if (c.ok || g.ab.includes(j)) return;
-    const it = g.its[c.i]; b.innerHTML = c.t === 'e' ? `<span class="kd-ce">${it.e}</span>` : txtAlvo(it); b.classList.add('aberta'); c.t === 'w' && ouvir(it);
+    const it = g.its[c.i]; b.innerHTML = c.t === 'e' ? `<span class="kd-ce">${fig(it)}</span>` : txtAlvo(it); b.classList.add('aberta'); c.t === 'w' && ouvir(it);
     g.ab.push(j);
     if (g.ab.length === 2) {
       g.jog++; $('#kd-jog').textContent = g.jog; const [a, z] = g.ab;
@@ -226,7 +230,7 @@
   };
   function rodadaOuca() {
     const g = JK; g.it = g.pool[rnd(g.pool.length)]; g.op = opcoesDe(g.it, g.pool, 4, x => x.e); g.trava = 0;
-    $('#kd-ops').innerHTML = g.op.map((o, j) => `<button class="kd-op fig" onclick="kidsOuca(${j})"><span>${o.e}</span></button>`).join('');
+    $('#kd-ops').innerHTML = g.op.map((o, j) => `<button class="kd-op fig" onclick="kidsOuca(${j})"><span>${fig(o)}</span></button>`).join('');
     setTimeout(() => ouvir(g.it), 150);
   }
   window.kidsOuca = function (j) {
@@ -240,7 +244,7 @@
     const g = JK, it = g.its[g.i]; if (!it) return fimJogo('monte', g.pts, 'Você montou todas!');
     const certo = [...limpa(it[alvo()]).replace(/\s/g, '')]; let emb = shuffle(certo.map((t, i) => ({ t, i }))); if (emb.length > 1 && emb.every((x, i) => x.i === i)) emb.reverse();
     g.certo = certo; g.emb = emb; g.esc = []; g.err = 0;
-    $('#kd-corpo').innerHTML = `<div class="kd-topo"><button class="kd-sai" onclick="kidsJogos()">✕</button><span class="kd-quem">🧩 <b>Monte a palavra</b></span><span class="kd-est">${g.i + 1}/${g.its.length}</span></div><div class="kd-cartao p" onclick="ouvir(JK.its[JK.i])"><div class="kd-emo g">${it.e}</div><div class="kd-ouv">🔊</div></div><div class="kd-montada" id="kd-mont"></div><div class="kd-pecas">${emb.map((x, j) => `<button class="kd-peca nt" id="kd-pc${j}" onclick="kidsMontePc(${j})">${esc(x.t)}</button>`).join('')}</div>`;
+    $('#kd-corpo').innerHTML = `<div class="kd-topo"><button class="kd-sai" onclick="kidsJogos()">✕</button><span class="kd-quem">🧩 <b>Monte a palavra</b></span><span class="kd-est">${g.i + 1}/${g.its.length}</span></div><div class="kd-cartao p" onclick="ouvir(JK.its[JK.i])"><div class="kd-emo g">${fig(it)}</div><div class="kd-ouv">🔊</div></div><div class="kd-montada" id="kd-mont"></div><div class="kd-pecas">${emb.map((x, j) => `<button class="kd-peca nt" id="kd-pc${j}" onclick="kidsMontePc(${j})">${esc(x.t)}</button>`).join('')}</div>`;
     window.ouvir = ouvir; setTimeout(() => ouvir(it), 200);
   }
   window.kidsMontePc = function (j) {
