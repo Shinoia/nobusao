@@ -23,7 +23,7 @@
  * DEPOIS DE MUDAR O CÓDIGO: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar
  */
 // VERSÃO DA PLANILHA (4 números). Suba 1 a cada atualização do script. O site mostra SITE-PLANILHA, ex.: 0004-0004
-const VERSAO_PLANILHA = '0017';
+const VERSAO_PLANILHA = '0018';
 const ABA_CONTATO = 'CONTATO';
 // Aviso por e-mail a cada mensagem nova do Contato. Vazio = manda para o dono da planilha. Para mais de um e-mail, separe por vírgula.
 const EMAIL_AVISO = '';
@@ -125,7 +125,8 @@ const ALTERACOES = [
   ['10/12/2026', '0040-0016', 'Páginas de cada curso para aparecer no Google'],
   ['11/12/2026', '0041-0016', 'Frase curso de idiomas grátis junto do nome'],
   ['12/12/2026', '0042-0017', 'Texto do aluno nunca vira fórmula na planilha'],
-  ['12/12/2026', '0042-0017', 'Duplas: senha fora do endereço e limite de tentativas']
+  ['12/12/2026', '0042-0017', 'Duplas: senha fora do endereço e limite de tentativas'],
+  ['13/12/2026', '0044-0018', 'Conta zerada não volta progresso de aparelho antigo']
 ];
 
 function doPost(e) {
@@ -435,6 +436,7 @@ function salvar_(sh, linha, r, p, u) {
   const g = p.progresso;
   if (!g || typeof g !== 'object') return { ok: false, erro: 'Progresso inválido.' };
   const antigo = leProg_(r);
+  if (antigo && antigo.zerado && String(g.zerado || '') !== String(antigo.zerado)) return { ok: true, ignorado: true, progresso: antigo };   // conta zerada pelo admin: aparelho antigo não devolve o progresso
   if (antigo && totalLic_(antigo) > totalLic_(g)) {   // nunca volta lições do adulto, mas guarda o progresso das crianças
     const tf = Array.isArray(g.filhos) ? JSON.stringify(g.filhos.slice(0, 10)) : '';
     if (tf && tf.length <= 49000) sh.getRange(linha, C['crianças (Área Kids)'] + 1).setValue(tf);
