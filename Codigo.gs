@@ -126,7 +126,8 @@ const ALTERACOES = [
   ['11/12/2026', '0041-0016', 'Frase curso de idiomas grátis junto do nome'],
   ['12/12/2026', '0042-0017', 'Texto do aluno nunca vira fórmula na planilha'],
   ['12/12/2026', '0042-0017', 'Duplas: senha fora do endereço e limite de tentativas'],
-  ['13/12/2026', '0044-0018', 'Conta zerada não volta progresso de aparelho antigo']
+  ['13/12/2026', '0044-0018', 'Conta zerada não volta progresso de aparelho antigo'],
+  ['14/12/2026', '0045-0018', 'Página completa de cada curso com cor do idioma']
 ];
 
 function doPost(e) {
