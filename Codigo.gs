@@ -23,9 +23,9 @@
  * DEPOIS DE MUDAR O CÓDIGO: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar
  */
 // VERSÃO DA PLANILHA (4 números). Suba 1 a cada atualização do script. O site mostra SITE-PLANILHA, ex.: 0004-0004
-const VERSAO_PLANILHA = '0021';
+const VERSAO_PLANILHA = '0022';
 const ABA_CONTATO = 'CONTATO';
-// Aviso por e-mail a cada mensagem nova do Contato. Vazio = manda para o dono da planilha. Para mais de um e-mail, separe por vírgula.
+// O aviso do Contato chega em contato@estudaevai.com.br. Se o Resend falhar, vai para este e-mail. Vazio = dono da planilha.
 const EMAIL_AVISO = '';
 const COLS_CONTATO = ['data e hora', 'nome', 'e-mail', 'telefone', 'mensagem', 'usuário logado', 'respondido?'];
 const ABA_KEY = 'KEY', ABA_ALUNOS = 'Alunos', ABA_SORTEIO = 'DADOS SORTEIO', ABA_LOG = 'LOG', ABA_ALT = 'Alterações';
@@ -131,7 +131,8 @@ const ALTERACOES = [
   ['25/12/2026', '0051-0019', 'Configurar pede a permissão do Drive para o backup'],
   ['25/12/2026', '0053-0020', 'Senhas embaralhadas na KEY e no LOG'],
   ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail'],
-  ['25/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend']
+  ['25/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend'],
+  ['26/12/2026', '0053-0022', 'Avisos do Contato chegam em contato@estudaevai.com.br']
 ];
 
 function doPost(e) {
@@ -511,16 +512,9 @@ function contato_(p) {
 }
 
 function avisaContato_(nome, email, tel, msg, usuario) {
-  try {
-    const para = EMAIL_AVISO || Session.getEffectiveUser().getEmail();
-    if (!para) return;
-    const corpo = 'Nova mensagem no Contato do Nobusão\n\n' +
-      'Nome: ' + nome + '\nE-mail: ' + (email || '-') + '\nTelefone: ' + (tel || '-') + (usuario ? '\nUsuário do site: ' + usuario : '') +
-      '\n\nMensagem:\n' + msg + '\n\nAbra a aba CONTATO da planilha: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl();
-    const op = { name: 'Nobusão' };
-    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) op.replyTo = email;   // "Responder" no Gmail já vai para a pessoa
-    MailApp.sendEmail(para, '✉️ Nobusão: nova mensagem de ' + nome, corpo, op);
-  } catch (e) { log_('erro', ABA_CONTATO, '-', '', 'Aviso por e-mail falhou: ' + e.message, ''); }
+  avisaPorEmail_('Nobusão: mensagem de ' + nome, email, 'Nova mensagem no Contato do Nobusão\n\n' +
+    'Nome: ' + nome + '\nE-mail: ' + (email || '-') + '\nTelefone: ' + (tel || '-') + (usuario ? '\nUsuário do site: ' + usuario : '') +
+    '\n\nMensagem:\n' + msg + '\n\nAbra a aba CONTATO da planilha: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl());
 }
 
 /* ---------- AVISO PARA TODOS (faixa no topo do site, definida pelo admin) ---------- */
@@ -860,7 +854,7 @@ function configurar() {
   Logger.log('KEY: ' + us.length + ' login(s). Contas do site entram a partir da linha ' + LINHA_USUARIOS + '.');
   Logger.log('Aba Alterações: ' + novas + ' registro(s) novo(s).');
   Logger.log('IDs de aluno criados agora (coluna H da KEY): ' + ids + '.');
-  try { Logger.log('Avisos do Contato vão para: ' + (EMAIL_AVISO || Session.getEffectiveUser().getEmail())); } catch (e) {}
+  Logger.log('Avisos do Contato vão para: contato@estudaevai.com.br');
   aba_(ABA_USO, COLS_USO); turmas_(); turmaAl_();
   const bk = backup_();
   Logger.log(bk ? 'Cópia de segurança criada no Drive, pasta "' + PASTA_BACKUP + '": ' + bk : 'Não foi possível criar a cópia de segurança (veja a aba LOG).');
@@ -960,7 +954,7 @@ function esqueci_(p) {
    A chave fica em Configurações do projeto > Propriedades do script, com o nome RESEND_KEY. Nunca escreva a chave aqui no código.
    Sem a chave, o envio continua saindo pela conta Google dona da planilha. */
 function chaveEmail_() { return String(PropertiesService.getScriptProperties().getProperty('RESEND_KEY') || '').trim(); }
-function mandaEmail_(para, assunto, corpo) {
+function mandaEmail_(para, assunto, corpo, responder) {
   const chave = chaveEmail_();
   if (!chave) {
     if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de e-mails atingido. Tente amanhã.');
@@ -968,11 +962,28 @@ function mandaEmail_(para, assunto, corpo) {
     return;
   }
   const r = UrlFetchApp.fetch('https://api.resend.com/emails', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + chave }, muteHttpExceptions: true,
-    payload: JSON.stringify({ from: 'Nobusão <nobusao@estudaevai.com.br>', to: [String(para)], reply_to: 'contato@estudaevai.com.br', subject: assunto, text: corpo }) });
+    payload: JSON.stringify({ from: 'Nobusão <nobusao@estudaevai.com.br>', to: [String(para)], reply_to: responder || 'contato@estudaevai.com.br', subject: assunto, text: corpo }) });
   const c = r.getResponseCode();
   if (c >= 200 && c < 300) return;
   console.error('Resend ' + c + ': ' + r.getContentText().slice(0, 300)); // aparece em Execuções
   throw new Error(c === 429 ? 'Limite de e-mails atingido. Tente mais tarde.' : 'Não foi possível enviar o e-mail agora. Tente mais tarde.');
+}
+/** Aviso de mensagem do site: sai do endereço do site e chega em contato@. "Responder" vai direto para a pessoa.
+    Até 15 por dia pelo Resend, para sobrar limite para as senhas; depois disso, ou sem a chave, vai pela conta Google. A mensagem já está na planilha. */
+function avisaPorEmail_(assunto, email, corpo) {
+  assunto = String(assunto).replace(/\s+/g, ' ').slice(0, 150);
+  const resp = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '')) ? String(email) : '';
+  if (!resp) corpo += '\n\nA pessoa não deixou e-mail. Não use Responder: chame pelo telefone.';
+  const p = PropertiesService.getScriptProperties(), hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const v = String(p.getProperty('AVISOS_DIA') || '').split('|'), n = v[0] === hoje ? Number(v[1]) : 0;
+  if (chaveEmail_() && n < 15) {
+    try { mandaEmail_('contato@estudaevai.com.br', assunto, corpo, resp); p.setProperty('AVISOS_DIA', hoje + '|' + (n + 1)); return; } catch (e) { console.warn('aviso: ' + e.message); }
+  }
+  try {
+    const m = { to: EMAIL_AVISO || Session.getEffectiveUser().getEmail(), subject: assunto, body: corpo, name: 'Nobusão' };
+    if (resp) m.replyTo = resp;
+    MailApp.sendEmail(m);
+  } catch (e) { console.warn('aviso: ' + e.message); }
 }
 /** No Executar: manda um e-mail de teste para o dono da planilha, só uma vez para cada chave. */
 function testaEmail_() {
