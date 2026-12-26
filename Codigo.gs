@@ -23,7 +23,7 @@
  * DEPOIS DE MUDAR O CÓDIGO: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar
  */
 // VERSÃO DA PLANILHA (4 números). Suba 1 a cada atualização do script. O site mostra SITE-PLANILHA, ex.: 0004-0004
-const VERSAO_PLANILHA = '0018';
+const VERSAO_PLANILHA = '0019';
 const ABA_CONTATO = 'CONTATO';
 // Aviso por e-mail a cada mensagem nova do Contato. Vazio = manda para o dono da planilha. Para mais de um e-mail, separe por vírgula.
 const EMAIL_AVISO = '';
@@ -127,7 +127,8 @@ const ALTERACOES = [
   ['12/12/2026', '0042-0017', 'Texto do aluno nunca vira fórmula na planilha'],
   ['12/12/2026', '0042-0017', 'Duplas: senha fora do endereço e limite de tentativas'],
   ['13/12/2026', '0044-0018', 'Conta zerada não volta progresso de aparelho antigo'],
-  ['14/12/2026', '0045-0018', 'Página completa de cada curso com cor do idioma']
+  ['14/12/2026', '0045-0018', 'Página completa de cada curso com cor do idioma'],
+  ['25/12/2026', '0051-0019', 'Configurar pede a permissão do Drive para o backup']
 ];
 
 function doPost(e) {
@@ -840,6 +841,8 @@ function alteracoes_() {
  * "Revisar permissões" > sua conta > "Avançado" > "Acessar (não seguro)" > "Permitir".
  */
 function configurar() {
+  // sem a permissão do Drive o backup falha; esta linha para aqui e abre o pedido de permissão
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/drive']);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Este script não está ligado a uma planilha. Abra a planilha e use Extensões > Apps Script por lá.');
   const kh = key_(); alunos_(); aba_(ABA_SORTEIO, COLS_SORTEIO); aba_(ABA_LOG, COLS_LOG); aba_(ABA_CONTATO, COLS_CONTATO);
