@@ -23,7 +23,7 @@
  * DEPOIS DE MUDAR O CÓDIGO: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar
  */
 // VERSÃO DA PLANILHA (4 números). Suba 1 a cada atualização do script. O site mostra SITE-PLANILHA, ex.: 0004-0004
-const VERSAO_PLANILHA = '0020';
+const VERSAO_PLANILHA = '0021';
 const ABA_CONTATO = 'CONTATO';
 // Aviso por e-mail a cada mensagem nova do Contato. Vazio = manda para o dono da planilha. Para mais de um e-mail, separe por vírgula.
 const EMAIL_AVISO = '';
@@ -130,7 +130,8 @@ const ALTERACOES = [
   ['14/12/2026', '0045-0018', 'Página completa de cada curso com cor do idioma'],
   ['25/12/2026', '0051-0019', 'Configurar pede a permissão do Drive para o backup'],
   ['25/12/2026', '0053-0020', 'Senhas embaralhadas na KEY e no LOG'],
-  ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail']
+  ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail'],
+  ['26/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend']
 ];
 
 function doPost(e) {
@@ -203,10 +204,6 @@ function preencheIds_() {   // configurar: dá ID a todas as contas que ainda n�
 function limpaEmail_(t) { return String(t || '').trim().toLowerCase().slice(0, 80); }
 function emailValido_(t) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(limpaEmail_(t)); }
 function escondeEmail_(t) { const e = limpaEmail_(t), i = e.indexOf('@'); return i < 1 ? e : e[0] + '***' + e.slice(i); }
-function mandaEmail_(para, assunto, corpo) {
-  if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de e-mails do Google atingido. Tente amanhã.');
-  MailApp.sendEmail(para, assunto, corpo, { name: 'Nobusão' });
-}
 function celValido_(t) { const d = digitos_(t); return d.length >= 10 && d.length <= 12; }
 function hash_(sal, senha) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + '|' + senha, Utilities.Charset.UTF_8));
@@ -867,6 +864,7 @@ function configurar() {
   aba_(ABA_USO, COLS_USO); turmas_(); turmaAl_();
   const bk = backup_();
   Logger.log(bk ? 'Cópia de segurança criada no Drive, pasta "' + PASTA_BACKUP + '": ' + bk : 'Não foi possível criar a cópia de segurança (veja a aba LOG).');
+  Logger.log(testaEmail_());
   Logger.log('Versão da planilha: ' + VERSAO_PLANILHA + ' (o site mostra SITE-' + VERSAO_PLANILHA + ').');
   Logger.log('Tudo certo! Agora: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar.');
 }
@@ -932,7 +930,7 @@ function limiteEsqueci_(nome) {
   const c = CacheService.getScriptCache(), k = 'esq_' + String(nome).toLowerCase().slice(0, 40), g = 'esqg_' + Math.floor(Date.now() / 3600000);
   const n = Number(c.get(k) || 0), m = Number(c.get(g) || 0);
   if (n >= 3) return 'Muitos pedidos para esta conta. Tente de novo em 6 horas.';
-  if (m >= 30 || MailApp.getRemainingDailyQuota() < 5) return 'Muitos pedidos agora. Tente mais tarde.';
+  if (m >= 30 || (!chaveEmail_() && MailApp.getRemainingDailyQuota() < 5)) return 'Muitos pedidos agora. Tente mais tarde.';
   c.put(k, String(n + 1), 21600); c.put(g, String(m + 1), 3700);
   return '';
 }
@@ -955,4 +953,36 @@ function esqueci_(p) {
     }
     return { ok: true, enviado: true };
   } finally { lock.releaseLock(); }
+}
+
+// ================= ENVIO DE E-MAIL =================
+/* Os e-mails para visitantes saem de nobusao@estudaevai.com.br, pelo Resend.
+   A chave fica em Configurações do projeto > Propriedades do script, com o nome RESEND_KEY. Nunca escreva a chave aqui no código.
+   Sem a chave, o envio continua saindo pela conta Google dona da planilha. */
+function chaveEmail_() { return String(PropertiesService.getScriptProperties().getProperty('RESEND_KEY') || '').trim(); }
+function mandaEmail_(para, assunto, corpo) {
+  const chave = chaveEmail_();
+  if (!chave) {
+    if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de e-mails atingido. Tente amanhã.');
+    MailApp.sendEmail(para, assunto, corpo, { name: 'Nobusão' });
+    return;
+  }
+  const r = UrlFetchApp.fetch('https://api.resend.com/emails', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + chave }, muteHttpExceptions: true,
+    payload: JSON.stringify({ from: 'Nobusão <nobusao@estudaevai.com.br>', to: [String(para)], reply_to: 'contato@estudaevai.com.br', subject: assunto, text: corpo }) });
+  const c = r.getResponseCode();
+  if (c >= 200 && c < 300) return;
+  console.error('Resend ' + c + ': ' + r.getContentText().slice(0, 300)); // aparece em Execuções
+  throw new Error(c === 429 ? 'Limite de e-mails atingido. Tente mais tarde.' : 'Não foi possível enviar o e-mail agora. Tente mais tarde.');
+}
+/** No Executar: manda um e-mail de teste para o dono da planilha, só uma vez para cada chave. */
+function testaEmail_() {
+  const p = PropertiesService.getScriptProperties(), chave = chaveEmail_();
+  if (!chave) return 'E-mail: falta a propriedade RESEND_KEY.';
+  if (p.getProperty('RESEND_TESTE') === chave.slice(-4)) return 'E-mail: OK.';
+  try {
+    const eu = Session.getEffectiveUser().getEmail();
+    mandaEmail_(eu, 'Nobusão: teste de e-mail', 'Funcionou! Os e-mails do Nobusão agora saem de nobusao@estudaevai.com.br.');
+    p.setProperty('RESEND_TESTE', chave.slice(-4));
+    return 'E-mail: teste enviado para ' + eu + '.';
+  } catch (e) { return 'E-mail: ERRO. ' + e.message + ' Confira a RESEND_KEY.'; }
 }
