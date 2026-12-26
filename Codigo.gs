@@ -131,7 +131,7 @@ const ALTERACOES = [
   ['25/12/2026', '0051-0019', 'Configurar pede a permissão do Drive para o backup'],
   ['25/12/2026', '0053-0020', 'Senhas embaralhadas na KEY e no LOG'],
   ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail'],
-  ['26/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend']
+  ['25/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend']
 ];
 
 function doPost(e) {
