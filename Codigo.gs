@@ -3,7 +3,7 @@
  *
  * Abas:
  *   KEY            → logins. Linhas 3 a 20: as suas (você define). Contas criadas no site entram da linha 21 para baixo,
- *                    como USER: A = senha, B = usuário, C = hierarquia, D = celular, E = cadastrado em, F = e-mail, G = "sim" quando a senha diferencia maiúsculas,
+ *                    como USER: A = senha (embaralhada, ##código##), B = usuário, C = hierarquia, D = celular, E = cadastrado em, F = e-mail, G = "sim" quando a senha diferencia maiúsculas,
  *                    H = ID do aluno (3 letras do nome + 3 números do meio do telefone + resto do nome + 3 últimos números; ex.: Shi883no711).
  *                    Coluna C com OFF bloqueia o acesso. Senhas com G = "sim" diferenciam maiúsculas de minúsculas;
  *                    senhas antigas (G vazia) continuam sem diferenciar até o aluno trocar a senha.
@@ -23,7 +23,7 @@
  * DEPOIS DE MUDAR O CÓDIGO: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar
  */
 // VERSÃO DA PLANILHA (4 números). Suba 1 a cada atualização do script. O site mostra SITE-PLANILHA, ex.: 0004-0004
-const VERSAO_PLANILHA = '0019';
+const VERSAO_PLANILHA = '0020';
 const ABA_CONTATO = 'CONTATO';
 // Aviso por e-mail a cada mensagem nova do Contato. Vazio = manda para o dono da planilha. Para mais de um e-mail, separe por vírgula.
 const EMAIL_AVISO = '';
@@ -128,7 +128,9 @@ const ALTERACOES = [
   ['12/12/2026', '0042-0017', 'Duplas: senha fora do endereço e limite de tentativas'],
   ['13/12/2026', '0044-0018', 'Conta zerada não volta progresso de aparelho antigo'],
   ['14/12/2026', '0045-0018', 'Página completa de cada curso com cor do idioma'],
-  ['25/12/2026', '0051-0019', 'Configurar pede a permissão do Drive para o backup']
+  ['25/12/2026', '0051-0019', 'Configurar pede a permissão do Drive para o backup'],
+  ['25/12/2026', '0053-0020', 'Senhas embaralhadas na KEY e no LOG'],
+  ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail']
 ];
 
 function doPost(e) {
@@ -139,6 +141,7 @@ function doPost(e) {
     switch (p.acao) {
       case 'versao': out = { ok: true, planilha: VERSAO_PLANILHA, aviso: avisoGeral_() }; break;
       case 'criar':  out = criar_(p); break;
+      case 'esqueci': out = esqueci_(p); break;
       case 'contato': out = contato_(p); break;
       case 'entrar': out = comAluno_(p, entrar_); break;
       case 'salvar': out = comAluno_(p, salvar_); break;
@@ -173,9 +176,9 @@ function formataCel_(t) {
   return r;
 }
 // confere a senha: contas novas diferenciam maiúsculas; contas antigas (sem "sim" na coluna G) não
-function senhaConfere_(u, digitada) { const d = String(digitada || '').trim(); return u.exata ? u.senha === d : u.senha.toLowerCase() === d.toLowerCase(); }
+function senhaConfere_(u, digitada) { const d = String(digitada || '').trim(); return fechada_(u.senha) ? senhaCerta_(u.senha, u.exata ? d : d.toLowerCase()) : !!d && (u.exata ? u.senha === d : u.senha.toLowerCase() === d.toLowerCase()); }
 function senhaValida_(s) { return s.length >= SENHA_MIN && /^[A-Za-z0-9]+$/.test(s); }
-function gravaSenha_(kh, linha, s) { kh.getRange(linha, 1).setNumberFormat('@').setValue(s); kh.getRange(linha, 7).setValue('sim'); }
+function gravaSenha_(kh, linha, s) { kh.getRange(linha, 1).setNumberFormat('@').setValue(fecha_(s)); kh.getRange(linha, 7).setValue('sim'); }
 // ID do aluno: 3 letras do nome + 3 números do meio do telefone + resto do nome + 3 últimos números (ex.: Shino, 988304711 → Shi883no711)
 function geraId_(nome, cel, usados) {
   const nm = String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '') || 'aluno';
@@ -200,7 +203,6 @@ function preencheIds_() {   // configurar: dá ID a todas as contas que ainda n�
 function limpaEmail_(t) { return String(t || '').trim().toLowerCase().slice(0, 80); }
 function emailValido_(t) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(limpaEmail_(t)); }
 function escondeEmail_(t) { const e = limpaEmail_(t), i = e.indexOf('@'); return i < 1 ? e : e[0] + '***' + e.slice(i); }
-function senhaSorteada_() { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 8; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
 function mandaEmail_(para, assunto, corpo) {
   if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de e-mails do Google atingido. Tente amanhã.');
   MailApp.sendEmail(para, assunto, corpo, { name: 'Nobusão' });
@@ -255,6 +257,11 @@ function onEdit(e) {
     const sh = e.range.getSheet(), nome = sh.getName();
     if (nome === ABA_LOG) return;
     const varias = e.range.getNumRows() > 1 || e.range.getNumColumns() > 1;
+    if (nome === ABA_KEY && e.range.getColumn() === 1) {   // senha: embaralha na hora e nunca vai para o LOG
+      log_('planilha (à mão)', nome, e.range.getA1Notation(), '(senha)', '(senha)', '');
+      fechaKey_(sh);
+      return;
+    }
     let quem = ''; try { quem = Session.getActiveUser().getEmail(); } catch (x) {}
     log_('planilha (à mão)', nome, e.range.getA1Notation(), varias ? '(várias células)' : e.oldValue, varias ? '(várias células)' : (e.value != null ? e.value : e.range.getDisplayValue()), quem);
   } catch (err) {}
@@ -344,7 +351,7 @@ function criar_(p) {
     const linha = linhaLivreKey_(sh), agora = new Date();
     tamanho_(sh, linha, 8);
     const id = geraId_(v.nome, cel, idsUsados_(sh));
-    sh.getRange(linha, 1, 1, 8).setNumberFormats([['@', '@', '@', '@', 'dd/MM/yyyy HH:mm', '@', '@', '@']]).setValues([[v.senha, v.nome, 'USER', cel ? formataCel_(cel) : '', agora, email, 'sim', id]]);
+    sh.getRange(linha, 1, 1, 8).setNumberFormats([['@', '@', '@', '@', 'dd/MM/yyyy HH:mm', '@', '@', '@']]).setValues([[fecha_(v.senha), v.nome, 'USER', cel ? formataCel_(cel) : '', agora, email, 'sim', id]]);
     linhaAluno_(alunos_(), v.nome);
     const ss = aba_(ABA_SORTEIO, COLS_SORTEIO);
     ss.appendRow([agora, v.nome, formataCel_(cel), txt_(String(p.cidade || '').trim().slice(0, 60)), CURSOS.en.nome, 0, 0, agora]);
@@ -368,7 +375,7 @@ function comAluno_(p, fn) {
     let u = acharKey_(kh, v.nome);
     if (!u) u = migraAntigo_(kh, al, v, p);   // conta da 1ª versão (senha só na aba Alunos)
     if (!u) return { ok: false, sair: p.acao === 'salvar', erro: 'Não achei esse nome de usuário. Confira ou crie uma conta.' };
-    if (!senhaConfere_(u, v.senha)) return errou('Senha errada. Confira e tente de novo.' + (u.exata && u.senha.toLowerCase() === v.senha.toLowerCase() ? ' Atenção às letras maiúsculas e minúsculas.' : ''));
+    if (!senhaConfere_(u, v.senha)) return errou('Senha errada. Confira e tente de novo.' + (u.exata ? ' Atenção às letras maiúsculas e minúsculas.' : ''));
     if (u.papel === 'OFF') return { ok: false, sair: true, erro: 'Seu acesso está desativado. Fale com o responsável.' };
     if (digitos_(u.cel)) {
       if (!digitos_(p.celular)) return { ok: false, precisaCelular: true, erro: 'Escreva o telefone que você cadastrou.' };
@@ -396,12 +403,13 @@ function migraAntigo_(kh, al, v, p) {
   const ok = [v.senha, v.senha.toLowerCase(), String(p.senhaOrig || '').trim()].some(s => s && hash_(sal, s) === h);
   if (!ok) return null;
   const nova = linhaLivreKey_(kh); tamanho_(kh, nova, 5);
-  kh.getRange(nova, 1, 1, 7).setNumberFormats([['@', '@', '@', '@', 'dd/MM/yyyy HH:mm', '@', '@']]).setValues([[v.senha, r[C['nome']], 'USER', '', new Date(), '', 'sim']]);
+  kh.getRange(nova, 1, 1, 7).setNumberFormats([['@', '@', '@', '@', 'dd/MM/yyyy HH:mm', '@', '@']]).setValues([[fecha_(v.senha), r[C['nome']], 'USER', '', new Date(), '', 'sim']]);
   al.getRange(linha, C['senha antiga (protegida)'] + 1, 1, 2).setValues([['', '']]);
   log_('site', ABA_KEY, 'A' + nova + ':E' + nova, '', 'Conta antiga levada para a KEY: ' + r[C['nome']], String(r[C['nome']]));
   return acharKey_(kh, String(r[C['nome']]));
 }
 function entrar_(al, linha, r, p, u) {
+  try { fechaKey_(key_()); } catch (e) {}   // senha digitada à mão na KEY
   atualizaSorteio_(u.nome, leProg_(r));
   log_('site', ABA_KEY, 'linha ' + u.linha, '', 'Login: ' + u.nome, u.nome);
   return { ok: true, nome: u.nome, papel: u.papel, progresso: leProg_(r), celular: formataCel_(u.cel), email: u.email, id: u.id };
@@ -841,11 +849,13 @@ function alteracoes_() {
  * "Revisar permissões" > sua conta > "Avançado" > "Acessar (não seguro)" > "Permitir".
  */
 function configurar() {
-  // sem a permissão do Drive o backup falha; esta linha para aqui e abre o pedido de permissão
-  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/drive']);
+  // se faltar alguma permissão (Drive, e-mail), para aqui e abre o pedido
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Este script não está ligado a uma planilha. Abra a planilha e use Extensões > Apps Script por lá.');
   const kh = key_(); alunos_(); aba_(ABA_SORTEIO, COLS_SORTEIO); aba_(ABA_LOG, COLS_LOG); aba_(ABA_CONTATO, COLS_CONTATO);
+  const trava = LockService.getScriptLock(); trava.waitLock(20000);
+  try { Logger.log('Senhas embaralhadas agora: ' + fechaKey_(kh) + '. Senhas apagadas do LOG: ' + limpaLogSenhas_() + '.'); } finally { trava.releaseLock(); }
   const novas = alteracoes_();
   const ids = preencheIds_();
   registraVersao_('');
@@ -859,4 +869,90 @@ function configurar() {
   Logger.log(bk ? 'Cópia de segurança criada no Drive, pasta "' + PASTA_BACKUP + '": ' + bk : 'Não foi possível criar a cópia de segurança (veja a aba LOG).');
   Logger.log('Versão da planilha: ' + VERSAO_PLANILHA + ' (o site mostra SITE-' + VERSAO_PLANILHA + ').');
   Logger.log('Tudo certo! Agora: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar.');
+}
+
+// ================= SENHAS EMBARALHADAS =================
+/* Na planilha a senha fica assim: ##sal.código##. Ninguém consegue ler, nem quem abre a planilha.
+   Digitou uma senha nova na KEY? Ela é embaralhada no próximo login de qualquer pessoa ou ao rodar o menu Executar.
+   A propriedade SEGREDO_SENHA (Configurações do projeto) faz parte do código: se for apagada, todas as senhas param de valer. */
+function segredoSenha_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('SEGREDO_SENHA');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('SEGREDO_SENHA', s); }
+  return s;
+}
+function fechada_(v) { return /^##[0-9a-f]{12}\.[\w-]{43}(\.[\w-]{43})?##$/.test(String(v)); }
+function base64_(b) { return Utilities.base64EncodeWebSafe(b).replace(/=+$/, ''); }
+function codigoSenha_(sal, senha) { return base64_(Utilities.computeHmacSha256Signature(sal + '|' + senha, segredoSenha_(), Utilities.Charset.UTF_8)); }
+function fecha_(senha) {
+  const sal = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  return '##' + sal + '.' + codigoSenha_(sal, String(senha)) + '##';
+}
+/** Compara a senha digitada com a da planilha (embaralhada ou recém-digitada na KEY). */
+function senhaCerta_(guardada, digitada) {
+  guardada = String(guardada || ''); digitada = String(digitada || '');
+  if (!guardada || !digitada) return false;
+  if (!fechada_(guardada)) return guardada === digitada;
+  const p = guardada.slice(2, -2).split('.');
+  return codigoSenha_(p[0], digitada) === p[1];
+}
+/** Embaralha as senhas legíveis da KEY. Conta sem "sim" na coluna G não diferencia maiúsculas: guarda em minúsculas. */
+function fechaKey_(kh) {
+  const n = kh.getLastRow() - 2;
+  if (n < 1) return 0;
+  const v = kh.getRange(3, 1, n, 7).getValues(); let k = 0;
+  const col = v.map(l => {
+    const s = String(l[0]).trim();
+    if (!s || !String(l[1]).trim() || fechada_(s)) return [l[0]];
+    k++; return [fecha_(/^sim/i.test(String(l[6] || '').trim()) ? s : s.toLowerCase())];
+  });
+  if (k) kh.getRange(3, 1, n, 1).setNumberFormat('@').setValues(col);
+  return k;
+}
+/** O LOG antigo guardava a senha digitada à mão na coluna A da KEY. Troca por "(senha)". */
+function limpaLogSenhas_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ABA_LOG), n = sh ? sh.getLastRow() - 1 : 0;
+  if (n < 1) return 0;
+  let k = 0;
+  sh.getRange(2, 2, n, 5).getValues().forEach((l, i) => {
+    if (l[1] !== ABA_KEY || !/^planilha/.test(String(l[0])) || !/^A\d+$/.test(String(l[2])) || (l[3] === '(senha)' && l[4] === '(senha)')) return;
+    sh.getRange(i + 2, 5, 1, 2).setValues([['(senha)', '(senha)']]); k++;
+  });
+  return k;
+}
+/** Senha nova sorteada, sem letras que confundem (l, i, o, 0, 1). */
+function senhaSorteada_() {
+  const c = 'abcdefghjkmnpqrstuvwxyz23456789', b = Utilities.computeHmacSha256Signature(Utilities.getUuid(), segredoSenha_(), Utilities.Charset.UTF_8);
+  let s = '';
+  for (let i = 0; i < 8; i++) s += c[(b[i] & 255) % c.length];
+  return s;
+}
+/** Limite do "Esqueci a senha": 3 pedidos por conta a cada 6 horas e 30 por hora no site todo. Devolve o erro ou ''. */
+function limiteEsqueci_(nome) {
+  const c = CacheService.getScriptCache(), k = 'esq_' + String(nome).toLowerCase().slice(0, 40), g = 'esqg_' + Math.floor(Date.now() / 3600000);
+  const n = Number(c.get(k) || 0), m = Number(c.get(g) || 0);
+  if (n >= 3) return 'Muitos pedidos para esta conta. Tente de novo em 6 horas.';
+  if (m >= 30 || MailApp.getRemainingDailyQuota() < 5) return 'Muitos pedidos agora. Tente mais tarde.';
+  c.put(k, String(n + 1), 21600); c.put(g, String(m + 1), 3700);
+  return '';
+}
+/** "Esqueci minha senha": confere usuário e e-mail e manda uma senha nova. A resposta é sempre a mesma, para ninguém descobrir quais contas existem. */
+function esqueci_(p) {
+  const nome = limpaNome_(p.nome), email = limpaEmail_(p.email);
+  if (nome.length < 2 || !emailValido_(email)) return { ok: false, erro: 'Escreva o nome de usuário e o e-mail do seu cadastro.' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, ocupado: true, erro: 'Muita gente entrando agora. Tente de novo em um instante.' };
+  try {
+    const lim = limiteEsqueci_(nome); if (lim) return { ok: false, erro: lim };
+    const kh = key_(), u = acharKey_(kh, nome);
+    if (u && u.papel === 'USER' && limpaEmail_(u.email) === email) {
+      const nova = senhaSorteada_();
+      mandaEmail_(email, 'Nobusão: sua senha nova', 'Olá, ' + u.nome + '!\n\nVocê pediu uma senha nova.\n\nNome de usuário: ' + u.nome + '\nSenha nova: ' + nova +
+        '\n\nEntre em https://nobusao.com.br com essa senha e o seu telefone.\nDepois, se quiser, troque a senha em Ajustes > Minha conta.\n\nNão foi você que pediu? Sua conta continua segura: a senha nova só chegou neste e-mail.\n\nEquipe Nobusão');
+      gravaSenha_(kh, u.linha, nova);
+      CacheService.getScriptCache().remove('tent_' + u.nome.toLowerCase());
+      log_('site', ABA_KEY, 'A' + u.linha, '(senha)', 'Senha nova enviada por e-mail: ' + u.nome + ' (' + escondeEmail_(email) + ')', u.nome);
+    }
+    return { ok: true, enviado: true };
+  } finally { lock.releaseLock(); }
 }
