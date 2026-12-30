@@ -23,7 +23,7 @@
  * DEPOIS DE MUDAR O CÓDIGO: Implantar > Gerenciar implantações > ✏️ > Nova versão > Implantar
  */
 // VERSÃO DA PLANILHA (4 números). Suba 1 a cada atualização do script. O site mostra SITE-PLANILHA, ex.: 0004-0004
-const VERSAO_PLANILHA = '0022';
+const VERSAO_PLANILHA = '0023';
 const ABA_CONTATO = 'CONTATO';
 // O aviso do Contato chega em contato@estudaevai.com.br. Se o Resend falhar, vai para este e-mail. Vazio = dono da planilha.
 const EMAIL_AVISO = '';
@@ -132,7 +132,8 @@ const ALTERACOES = [
   ['25/12/2026', '0053-0020', 'Senhas embaralhadas na KEY e no LOG'],
   ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail'],
   ['25/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend'],
-  ['26/12/2026', '0053-0022', 'Avisos do Contato chegam em contato@estudaevai.com.br']
+  ['26/12/2026', '0053-0022', 'Avisos do Contato chegam em contato@estudaevai.com.br'],
+  ['30/12/2026', '0057-0023', 'Aluno exclui a própria conta em Minha conta']
 ];
 
 function doPost(e) {
@@ -416,6 +417,11 @@ function entrar_(al, linha, r, p, u) {
 /* ---------- minha conta: o aluno logado troca o e-mail e/ou a senha (a senha atual já foi conferida) ---------- */
 function conta_(al, linha, r, p, u) {
   const kh = key_(), mudou = [];
+  if (p.excluir) {   // a senha já foi conferida: apaga tudo o que é da pessoa
+    if (u.papel !== 'USER') return { ok: false, erro: 'Conta da equipe não pode ser excluída pelo site.' };
+    admApagar_(kh, al, { nome: u.nome, linha: u.linha, email: u.email }, 'a própria pessoa');
+    return { ok: true, excluida: true };
+  }
   if (p.email != null && limpaEmail_(p.email) !== u.email) {
     const e = limpaEmail_(p.email);
     if (!emailValido_(e)) return { ok: false, erro: 'Confira o e-mail. Exemplo: maria@gmail.com' };
@@ -796,7 +802,17 @@ function admApagar_(kh, al, k, quem) {
   if (k.linha < LINHA_USUARIOS) kh.getRange(k.linha, 3).setValue('OFF');
   apagaLinhas(al, 1, x => x === a);
   apagaLinhas(ss.getSheetByName(ABA_SORTEIO), 2, x => x === a);
-  const msgs = apagaLinhas(ss.getSheetByName(ABA_CONTATO), 6, x => x === a);
+  let msgs = apagaLinhas(ss.getSheetByName(ABA_CONTATO), 6, x => x === a);
+  const em = limpaEmail_(k.email); if (em) msgs += apagaLinhas(ss.getSheetByName(ABA_CONTATO), 3, x => x === em);
+  const tu = ss.getSheetByName(ABA_TURMAS), ta = ss.getSheetByName(ABA_TURMA_AL);   // sai das turmas e apaga as que criou
+  const minhas = new Set(tu ? lerTab_(tu, 4).filter(x => String(x.l[2]).trim().toLowerCase() === a).map(x => String(x.l[0]).trim().toLowerCase()) : []);
+  if (minhas.size) apagaLinhas(ta, 1, x => minhas.has(x));
+  apagaLinhas(ta, 2, x => x === a); apagaLinhas(tu, 3, x => x === a);
+  const lg = ss.getSheetByName(ABA_LOG);   // o LOG fica sem o nome da pessoa
+  if (lg && lg.getLastRow() > 1) {
+    const re = new RegExp('(^|: |\\+ |\\()' + k.nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|\\)| \\+| \\()', 'gi');
+    lg.getRange(2, 5, lg.getLastRow() - 1, 3).getDisplayValues().forEach((l, i) => l.forEach((t, j) => { const n = t.replace(re, '$1(conta excluída)'); if (n !== t) lg.getRange(i + 2, 5 + j).setValue(n); }));
+  }
   const du = ss.getSheetByName('DUPLAS');
   if (du && du.getLastRow() > 1) {
     const v = du.getRange(2, 2, du.getLastRow() - 1, 2).getDisplayValues();
@@ -804,7 +820,7 @@ function admApagar_(kh, al, k, quem) {
     apagaLinhas(du, 1, x => x === a);
   }
   CacheService.getScriptCache().remove('key_ok');
-  log_('painel admin', ABA_KEY, 'linha ' + k.linha, '', 'Conta apagada a pedido (LGPD): ' + k.nome, quem);
+  log_('painel admin', ABA_KEY, 'linha ' + k.linha, '', 'Conta apagada a pedido (LGPD)', quem);
   return { ok: true, msg: 'Conta de ' + k.nome + ' apagada: login, progresso, dados de cadastro, dupla e ' + msgs + ' mensagem(ns) do Contato.' };
 }
 
