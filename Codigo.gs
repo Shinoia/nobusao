@@ -133,7 +133,7 @@ const ALTERACOES = [
   ['25/12/2026', '0053-0020', 'Esqueci minha senha manda senha nova por e-mail'],
   ['25/12/2026', '0053-0021', 'E-mails saem de nobusao@estudaevai.com.br, pelo Resend'],
   ['26/12/2026', '0053-0022', 'Avisos do Contato chegam em contato@estudaevai.com.br'],
-  ['30/12/2026', '0057-0023', 'Aluno exclui a própria conta em Minha conta']
+  ['29/12/2026', '0057-0023', 'Aluno exclui a própria conta em Minha conta']
 ];
 
 function doPost(e) {
